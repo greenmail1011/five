@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>五人坦克大亂鬥 5P Tank Arena</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#070b18;color:#fff;font-family:system-ui,-apple-system,"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif;overflow:hidden;user-select:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hidden{display:none!important}
+#menu,#results,#pause{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(ellipse at 50% 20%,rgba(30,44,100,.93),rgba(5,8,20,.97));overflow:auto;padding:16px}
+#pause,#results{background:rgba(5,8,20,.82)}
+h1{margin:0;font-size:clamp(28px,5vw,52px);font-style:italic;background:linear-gradient(90deg,#ff4d5a,#ffd23f,#3ddc84,#3da5ff,#c07bff);-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:2px}
+.sub{color:#9fb0d8;font-size:clamp(13px,1.6vw,18px)}
+.row{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap}
+.lbl{color:#9fb0d8;font-size:15px}
+.opt{font:inherit;color:#fff;border:2px solid #2d3f7c;background:#141d44;border-radius:14px;padding:8px 18px;font-size:clamp(15px,1.8vw,22px);font-weight:800;cursor:pointer}
+.opt.sel{background:#3550c8;border-color:#9bb3ff;box-shadow:0 0 18px rgba(80,120,255,.6)}
+.opt canvas{display:block;border-radius:8px;margin:0 auto 6px}
+#cards{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;max-width:1300px}
+.card{width:230px;border-radius:18px;background:#101a40;border:2px solid #25356f;border-top:8px solid var(--c);padding:12px 14px;display:flex;flex-direction:column;gap:7px}
+.card.off{opacity:.45}
+.card h3{margin:0;font-size:30px;color:var(--c);font-style:italic}
+.card .dev{font-weight:800;font-size:17px}
+.card .st{align-self:flex-start;font-size:13px;border-radius:999px;padding:3px 10px;background:#1d2a55;color:#cfd8ff}
+.card .st.ok{background:#14532d;color:#86efac}.card .st.wait{background:#5a3b05;color:#fcd34d}
+.card .hint{font-size:13px;line-height:1.6;color:#b8c4e8;min-height:62px}
+kbd{display:inline-block;min-width:22px;text-align:center;padding:0 5px;border:1px solid #4a5a99;border-bottom-width:3px;border-radius:5px;background:#1a2552;font-size:12px;font-family:inherit}
+.card button{font:inherit;color:#fff;border:2px solid #2d3f7c;background:#141d44;border-radius:12px;padding:8px;font-size:14px;font-weight:700;cursor:pointer}
+#start{font:inherit;color:#fff;border:0;border-radius:18px;padding:14px 46px;font-size:clamp(20px,2.4vw,30px);font-weight:900;background:linear-gradient(180deg,#ff5a66,#d11f3b);cursor:pointer;box-shadow:0 8px 28px rgba(209,31,59,.5)}
+#toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:rgba(10,16,40,.92);border:1px solid #3a4c93;border-radius:999px;padding:8px 18px;font-size:15px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:9;max-width:90vw;text-align:center}
+#toast.show{opacity:1}
+table{border-collapse:collapse;font-size:clamp(15px,1.8vw,22px)}
+td,th{padding:6px 16px;text-align:center}th{color:#9fb0d8;font-weight:600}
+tr.w td{color:#ffd23f;font-weight:900}
+.big{font-size:clamp(28px,5vw,56px);font-weight:900;margin:0}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="toast"></div>
+<div id="menu">
+  <h1>五人坦克大亂鬥</h1>
+  <div class="sub">5P Tank Arena · 同一螢幕最多 5 位真人 · 手把 1／2／3 + 3 組鍵盤</div>
+  <div class="row"><span class="lbl">地圖</span><div class="row" id="mapRow"></div></div>
+  <div class="row"><span class="lbl">先擊倒幾次獲勝</span><div class="row" id="killRow"></div></div>
+  <div id="cards"></div>
+  <button id="start">開始（Enter／手把 Options）</button>
+  <div class="sub">操作與賽車遊戲相同：轉向＝左右轉、油門＝前進、煞車＝後退、漂移鍵＝開火 · 手把 R2 前進 L2 後退 R1／□ 開火 · 暫停 Esc／P</div>
+</div>
+<div id="pause" class="hidden"><p class="big">暫停</p><div class="sub">Esc／P／Options 繼續 · R 重新開始 · Q 回選單</div></div>
+<div id="results" class="hidden"><p class="big" id="resTitle"></p><table id="resTable"></table><div class="sub">R 或 Enter 再來一場 · Esc 回選單</div></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const WW = 1600, WH = 900, R = 22, MAXHP = 3;
+const COLORS = ['#ff4d5a', '#3da5ff', '#ffd23f', '#3ddc84', '#c07bff'];
+const KEYMAPS = {
+  wasd:   { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], fire: ['Space', 'KeyE'] },
+  arrows: { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], fire: ['Slash', 'Enter'] },
+  numpad: { up: ['Numpad8'], down: ['Numpad2', 'Numpad5'], left: ['Numpad4'], right: ['Numpad6'], fire: ['Numpad0', 'Numpad7', 'Numpad9'] }
+};
+const PADHINT = '左搖桿／十字鍵 轉向<br>R2 前進 · L2 後退<br>R1／□ 開火';
+const P3_KEY = { kind: 'key', map: 'wasd', dev: '鍵盤 W A S D', hint: '<kbd>W</kbd> 前進 <kbd>S</kbd> 後退<br><kbd>A</kbd> <kbd>D</kbd> 轉向<br><kbd>空白鍵</kbd>／<kbd>E</kbd> 開火' };
+const P3_PAD = { kind: 'pad', pad: 2, dev: 'PS4 手把 3', hint: PADHINT };
+const SLOTS = [
+  { name: 'P1', kind: 'pad', pad: 0, dev: 'PS4 手把 1', hint: PADHINT },
+  { name: 'P2', kind: 'pad', pad: 1, dev: 'PS4 手把 2', hint: PADHINT },
+  Object.assign({ name: 'P3' }, P3_KEY),
+  { name: 'P4', kind: 'key', map: 'arrows', dev: '鍵盤 方向鍵', hint: '<kbd>↑</kbd> 前進 <kbd>↓</kbd> 後退<br><kbd>←</kbd> <kbd>→</kbd> 轉向<br><kbd>/</kbd>／<kbd>Enter</kbd> 開火' },
+  { name: 'P5', kind: 'key', map: 'numpad', dev: '數字鍵盤 九宮格', hint: '<kbd>8</kbd> 前進 <kbd>2</kbd>/<kbd>5</kbd> 後退<br><kbd>4</kbd> <kbd>6</kbd> 轉向<br><kbd>0</kbd>／<kbd>7</kbd>／<kbd>9</kbd> 開火' }
+];
+
+/* ---------- 地圖 ---------- */
+const MAPS = [
+  { name: '方塊陣', floor: '#101a3a', blocks: [[300, 200, 120, 120], [1180, 200, 120, 120], [300, 580, 120, 120], [1180, 580, 120, 120], [740, 390, 120, 120]] },
+  { name: '十字長牆', floor: '#13281f', blocks: [[780, 160, 40, 240], [780, 500, 40, 240], [300, 430, 300, 40], [1000, 430, 300, 40], [440, 190, 80, 80], [1080, 630, 80, 80]] },
+  { name: '空曠柱林', floor: '#2a1a2e', blocks: [[400, 250, 90, 90], [1110, 250, 90, 90], [400, 560, 90, 90], [1110, 560, 90, 90], [755, 405, 90, 90], [200, 400, 60, 100], [1340, 400, 60, 100], [700, 130, 200, 36], [700, 734, 200, 36]] }
+];
+const SPAWNS = [[120, 120], [1480, 120], [120, 780], [1480, 780], [800, 80], [800, 820], [80, 450], [1520, 450]];
+
+/* ---------- 音效 ---------- */
+const Sfx = {
+  ctx: null, init() { if (!this.ctx) { try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); },
+  tone(f, d, type = 'square', v = 0.08, f2 = null) {
+    const c = this.ctx; if (!c) return; const t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + d + 0.02);
+  },
+  noise(d, v = 0.15, lp = 900) {
+    const c = this.ctx; if (!c) return; const n = Math.floor(c.sampleRate * d), b = c.createBuffer(1, n, c.sampleRate), a = b.getChannelData(0);
+    for (let i = 0; i < n; i++) a[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    const s = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; g.gain.value = v;
+    s.buffer = b; s.connect(f); f.connect(g); g.connect(c.destination); s.start();
+  },
+  shoot() { this.tone(520, 0.1, 'square', 0.05, 160); }, hit() { this.tone(200, 0.12, 'sawtooth', 0.08, 90); this.noise(0.1, 0.1, 2000); },
+  boom() { this.noise(0.5, 0.3, 500); this.tone(110, 0.4, 'sawtooth', 0.12, 40); }, pick() { this.tone(660, 0.08, 'triangle', 0.1); setTimeout(() => this.tone(990, 0.12, 'triangle', 0.1), 70); },
+  beep(hi) { this.tone(hi ? 880 : 440, hi ? 0.35 : 0.12, 'square', 0.1); }, win() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, 0.25, 'triangle', 0.15), i * 130)); }
+};
+
+/* ---------- 輸入（與賽車遊戲相同）---------- */
+const keys = {}; const anyKey = a => a.some(c => keys[c]);
+const padMap = [null, null, null], padRumbleAt = {};
+function getPads() { try { return navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(p => p && p.connected) : []; } catch (e) { return []; } }
+function assignPads() {
+  const pads = getPads(), ids = pads.map(p => p.index);
+  for (let k = 0; k < 3; k++) if (padMap[k] != null && !ids.includes(padMap[k])) padMap[k] = null;
+  for (const p of pads) if (!padMap.includes(p.index)) { const k = padMap.indexOf(null); if (k >= 0) padMap[k] = p.index; }
+}
+function padFor(k) { if (padMap[k] == null) return null; try { const p = navigator.getGamepads()[padMap[k]]; return p && p.connected ? p : null; } catch (e) { return null; } }
+function rumble(slot, strong, weak, ms) {
+  const s = SLOTS[slot]; if (s.kind !== 'pad') return; const p = padFor(s.pad); if (!p) return; const now = performance.now();
+  if (padRumbleAt[p.index] && now - padRumbleAt[p.index] < 80) return; padRumbleAt[p.index] = now;
+  try { const a = p.vibrationActuator; if (a && a.playEffect) a.playEffect('dual-rumble', { startDelay: 0, duration: ms, weakMagnitude: weak, strongMagnitude: strong }); } catch (e) {}
+}
+const dz = v => { const a = Math.abs(v); if (a < 0.1) return 0; return Math.sign(v) * Math.pow((a - 0.1) / 0.9, 1.25); };
+function readInput(t) {
+  const s = SLOTS[t.slot], inp = t.in;
+  if (s.kind === 'key') {
+    const m = KEYMAPS[s.map];
+    inp.turn = (anyKey(m.right) ? 1 : 0) - (anyKey(m.left) ? 1 : 0); inp.fwd = anyKey(m.up) ? 1 : 0; inp.back = anyKey(m.down) ? 1 : 0; inp.fire = anyKey(m.fire);
+  } else {
+    const p = padFor(s.pad); if (!p) { inp.turn = inp.fwd = inp.back = 0; inp.fire = false; return; }
+    const b = i => p.buttons[i] ? p.buttons[i] : { pressed: false, value: 0 };
+    let st = dz(p.axes[0] || 0); if (b(14).pressed) st = -1; if (b(15).pressed) st = 1;
+    inp.turn = st; inp.fwd = Math.max(b(7).value, b(0).pressed ? 1 : 0); inp.back = Math.max(b(6).value, b(1).pressed ? 1 : 0);
+    inp.fire = b(5).pressed || b(4).pressed || b(2).pressed;
+  }
+}
+
+/* ---------- 設定 ---------- */
+const settings = { map: 0, goal: 10, p3: 'key', modes: ['human', 'human', 'human', 'human', 'human'] };
+try { const s = JSON.parse(localStorage.getItem('five.v1') || 'null'); if (s) { settings.map = clamp(s.map | 0, 0, MAPS.length - 1); if ([5, 10, 15].includes(s.goal)) settings.goal = s.goal; if (s.p3 === 'pad') settings.p3 = 'pad'; if (Array.isArray(s.modes) && s.modes.length === 5) settings.modes = s.modes.map(m => m === 'off' ? 'off' : 'human'); } } catch (e) {}
+const applyP3 = () => Object.assign(SLOTS[2], settings.p3 === 'pad' ? P3_PAD : P3_KEY);
+applyP3();
+const save = () => { try { localStorage.setItem('five.v1', JSON.stringify(settings)); } catch (e) {} };
+function toast(msg, ms = 2400) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), ms); }
+
+/* ---------- 遊戲狀態 ---------- */
+const G = { state: 'menu', tanks: [], bullets: [], parts: [], picks: [], feed: [], t: 0, cd: 0, shake: 0, pickT: 4, winner: -1, endT: 0, flash: [] };
+const WEAPONS = { rapid: { label: '連射', color: '#ffb02e', dur: 9 }, triple: { label: '三連發', color: '#6ee7ff', dur: 9 }, shield: { label: '護盾', color: '#a3e635', dur: 0 }, heal: { label: '補血', color: '#ff7a9a', dur: 0 } };
+const map = () => MAPS[settings.map];
+
+function rectHit(x, y, r, b) { const cx = clamp(x, b[0], b[0] + b[2]), cy = clamp(y, b[1], b[1] + b[3]), dx = x - cx, dy = y - cy; return dx * dx + dy * dy < r * r; }
+function freeSpot(r) { for (let k = 0; k < 60; k++) { const x = 120 + Math.random() * (WW - 240), y = 120 + Math.random() * (WH - 240); if (!map().blocks.some(b => rectHit(x, y, r + 20, b))) return [x, y]; } return [WW / 2, 100]; }
+function pickSpawn(self) {
+  let best = SPAWNS[0], bd = -1;
+  for (const sp of SPAWNS) { let md = 1e9; for (const t of G.tanks) if (t !== self && t.alive) md = Math.min(md, Math.hypot(t.x - sp[0], t.y - sp[1])); md += Math.random() * 60; if (md > bd) { bd = md; best = sp; } }
+  return best;
+}
+function startMatch() {
+  Sfx.init(); assignPads();
+  const list = [], note = [];
+  SLOTS.forEach((s, i) => { if (settings.modes[i] === 'off') return; if (s.kind === 'pad' && !padFor(s.pad)) { note.push(s.name + ' 手把未連線，已略過（按手把任意鍵後再開始）'); return; } list.push(i); });
+  if (list.length < 1) { toast('請至少開啟一位玩家'); return; }
+  if (note.length) toast(note.join('；'), 3800);
+  const sp = SPAWNS.slice(0, 8).sort(() => Math.random() - 0.5);
+  G.tanks = list.map((slot, k) => ({ slot, name: SLOTS[slot].name, color: COLORS[slot], x: sp[k][0], y: sp[k][1], ang: Math.atan2(WH / 2 - sp[k][1], WW / 2 - sp[k][0]), v: 0, hp: MAXHP, alive: true, respawn: 0, inv: 1.5, cool: 0, weapon: null, wt: 0, shield: false, kills: 0, deaths: 0, flash: 0, recoil: 0, in: { turn: 0, fwd: 0, back: 0, fire: false } }));
+  G.bullets = []; G.parts = []; G.picks = []; G.feed = []; G.winner = -1; G.pickT = 3; G.shake = 0; G.t = 0;
+  G.state = 'countdown'; G.cd = 3.2; G.lastBeep = 4;
+  $('menu').classList.add('hidden'); $('results').classList.add('hidden'); $('pause').classList.add('hidden');
+}
+function toMenu() { G.state = 'menu'; G.tanks = []; $('menu').classList.remove('hidden'); $('results').classList.add('hidden'); $('pause').classList.add('hidden'); syncMenu(); }
+function pause() { if (G.state === 'play' || G.state === 'countdown') { G.pre = G.state; G.state = 'paused'; $('pause').classList.remove('hidden'); } }
+function resume() { if (G.state === 'paused') { G.state = G.pre || 'play'; $('pause').classList.add('hidden'); } }
+
+function burst(x, y, color, n, sp, life, size) { for (let i = 0; i < n && G.parts.length < 700; i++) { const a = Math.random() * 6.283, s = sp * (0.3 + Math.random() * 0.7); G.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: life * (0.5 + Math.random() * 0.5), max: life, size: size * (0.6 + Math.random() * 0.8), color }); } }
+function shoot(t) {
+  const w = t.weapon, ang = [t.ang]; if (w === 'triple') ang.push(t.ang - 0.2, t.ang + 0.2);
+  for (const a of ang) G.bullets.push({ x: t.x + Math.cos(a) * (R + 8), y: t.y + Math.sin(a) * (R + 8), vx: Math.cos(a) * 640, vy: Math.sin(a) * 640, owner: t, color: t.color, bn: 0, life: 1.7 });
+  t.cool = w === 'rapid' ? 0.15 : 0.4; t.recoil = 1; burst(t.x + Math.cos(t.ang) * (R + 10), t.y + Math.sin(t.ang) * (R + 10), '#fff7c2', 4, 160, 0.15, 3); Sfx.shoot(); rumble(t.slot, 0.15, 0.25, 50);
+}
+function damage(t, by) {
+  if (!t.alive || t.inv > 0) return;
+  if (t.shield) { t.shield = false; burst(t.x, t.y, '#a3e635', 18, 260, 0.5, 4); Sfx.hit(); return; }
+  t.hp--; t.flash = 0.25; G.shake = Math.max(G.shake, 6); burst(t.x, t.y, t.color, 14, 240, 0.5, 4); Sfx.hit(); rumble(t.slot, 0.8, 0.5, 160);
+  if (t.hp <= 0) {
+    t.alive = false; t.respawn = 2.6; t.deaths++; t.weapon = null; t.v = 0; G.shake = 14; Sfx.boom(); rumble(t.slot, 1, 1, 500);
+    burst(t.x, t.y, t.color, 40, 420, 0.9, 6); burst(t.x, t.y, '#ffd23f', 24, 320, 0.7, 5); burst(t.x, t.y, '#444', 22, 160, 1.1, 8);
+    if (by && by !== t) { by.kills++; G.feed.unshift({ a: by, b: t, life: 4.5 }); rumble(by.slot, 0.3, 0.8, 140); if (by.kills >= settings.goal && G.winner < 0) { G.winner = G.tanks.indexOf(by); G.endT = 2.2; } }
+    else G.feed.unshift({ a: null, b: t, life: 4.5 });
+  }
+}
+function step(dt) {
+  G.t += dt;
+  const M = map();
+  for (const t of G.tanks) {
+    if (t.flash > 0) t.flash -= dt; if (t.recoil > 0) t.recoil -= dt * 6; if (t.inv > 0) t.inv -= dt;
+    if (!t.alive) { t.respawn -= dt; if (t.respawn <= 0 && G.winner < 0) { const sp = pickSpawn(t); t.x = sp[0]; t.y = sp[1]; t.ang = Math.atan2(WH / 2 - sp[1], WW / 2 - sp[0]); t.hp = MAXHP; t.alive = true; t.inv = 2; t.v = 0; burst(t.x, t.y, t.color, 20, 200, 0.5, 4); } continue; }
+    readInput(t); const i = t.in;
+    t.ang += i.turn * 3.0 * dt * (0.6 + 0.4 * Math.min(1, Math.abs(t.v) / 150 + 0.4));
+    const target = i.fwd * 230 - i.back * 140; t.v += (target - t.v) * Math.min(1, dt * (target === 0 ? 7 : 5));
+    t.x += Math.cos(t.ang) * t.v * dt; t.y += Math.sin(t.ang) * t.v * dt;
+    t.x = clamp(t.x, R, WW - R); t.y = clamp(t.y, R, WH - R);
+    for (const b of M.blocks) { const cx = clamp(t.x, b[0], b[0] + b[2]), cy = clamp(t.y, b[1], b[1] + b[3]); let dx = t.x - cx, dy = t.y - cy, d = Math.hypot(dx, dy);
+      if (d < R) { if (d < 0.001) { dx = t.x - (b[0] + b[2] / 2); dy = t.y - (b[1] + b[3] / 2); d = Math.hypot(dx, dy) || 1; } const k = (R - d) / d; t.x += dx * k; t.y += dy * k; t.v *= 0.9; } }
+    t.cool -= dt;
+    if (t.weapon && (t.wt -= dt) <= 0) t.weapon = null;
+    if (i.fire && t.cool <= 0) shoot(t);
+    if (t.alive && Math.random() < Math.abs(t.v) / 230 * dt * 12) G.parts.push({ x: t.x - Math.cos(t.ang) * 14, y: t.y - Math.sin(t.ang) * 14, vx: 0, vy: 0, life: 0.35, max: 0.35, size: 4, color: 'rgba(200,200,220,.35)' });
+  }
+  for (let a = 0; a < G.tanks.length; a++) for (let b = a + 1; b < G.tanks.length; b++) {
+    const p = G.tanks[a], q = G.tanks[b]; if (!p.alive || !q.alive) continue; const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
+    if (d < R * 2 && d > 0.001) { const k = (R * 2 - d) / 2 / d; p.x -= dx * k; p.y -= dy * k; q.x += dx * k; q.y += dy * k; }
+  }
+  for (let k = G.bullets.length - 1; k >= 0; k--) {
+    const b = G.bullets[k]; b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt; let dead = b.life <= 0;
+    if (b.x < 5 || b.x > WW - 5) { if (b.bn >= 1) dead = true; else { b.vx = -b.vx; b.x = clamp(b.x, 5, WW - 5); b.bn++; burst(b.x, b.y, '#fff', 3, 120, 0.15, 2); } }
+    if (b.y < 5 || b.y > WH - 5) { if (b.bn >= 1) dead = true; else { b.vy = -b.vy; b.y = clamp(b.y, 5, WH - 5); b.bn++; burst(b.x, b.y, '#fff', 3, 120, 0.15, 2); } }
+    if (!dead) for (const bl of M.blocks) if (rectHit(b.x, b.y, 4, bl)) {
+      if (b.bn >= 1) { dead = true; burst(b.x, b.y, b.color, 5, 160, 0.25, 3); break; }
+      const px = b.x - b.vx * dt; const outX = px < bl[0] - 1 || px > bl[0] + bl[2] + 1;
+      if (outX) b.vx = -b.vx; else b.vy = -b.vy; b.x += b.vx * dt * 1.5; b.y += b.vy * dt * 1.5; b.bn++; burst(b.x, b.y, '#fff', 3, 120, 0.15, 2); break;
+    }
+    if (!dead) for (const t of G.tanks) if (t.alive && t !== b.owner && Math.hypot(t.x - b.x, t.y - b.y) < R + 4) { damage(t, b.owner); dead = true; break; }
+    if (dead) G.bullets.splice(k, 1);
+  }
+  if (G.state === 'play' || G.winner >= 0) {
+    G.pickT -= dt;
+    if (G.pickT <= 0 && G.picks.length < 3 && G.winner < 0) { G.pickT = 6 + Math.random() * 3; const kinds = ['rapid', 'triple', 'shield', 'heal'], p = freeSpot(16); G.picks.push({ x: p[0], y: p[1], kind: kinds[Math.floor(Math.random() * kinds.length)], t: 0 }); }
+  }
+  for (let k = G.picks.length - 1; k >= 0; k--) {
+    const p = G.picks[k]; p.t += dt;
+    for (const t of G.tanks) if (t.alive && Math.hypot(t.x - p.x, t.y - p.y) < R + 14) {
+      if (p.kind === 'heal') { if (t.hp >= MAXHP) continue; t.hp++; } else if (p.kind === 'shield') t.shield = true; else { t.weapon = p.kind; t.wt = WEAPONS[p.kind].dur; }
+      Sfx.pick(); burst(p.x, p.y, WEAPONS[p.kind].color, 16, 220, 0.45, 4); G.picks.splice(k, 1); break;
+    }
+  }
+  for (let k = G.parts.length - 1; k >= 0; k--) { const p = G.parts[k]; p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.96; p.vy *= 0.96; if (p.life <= 0) G.parts.splice(k, 1); }
+  for (let k = G.feed.length - 1; k >= 0; k--) if ((G.feed[k].life -= dt) <= 0) G.feed.splice(k, 1);
+  G.shake *= Math.exp(-dt * 8);
+  if (G.winner >= 0) { G.endT -= dt; if (G.endT <= 0) endMatch(); }
+}
+function endMatch() {
+  G.state = 'results'; const sorted = G.tanks.slice().sort((a, b) => b.kills - a.kills || a.deaths - b.deaths), w = G.tanks[G.winner];
+  $('resTitle').innerHTML = '<span style="color:' + w.color + '">' + w.name + '</span> 獲勝！';
+  $('resTable').innerHTML = '<tr><th>名次</th><th>玩家</th><th>擊倒</th><th>被擊倒</th></tr>' + sorted.map((t, i) => '<tr' + (t === w ? ' class="w"' : '') + '><td>' + (i + 1) + '</td><td style="color:' + t.color + '">' + t.name + '</td><td>' + t.kills + '</td><td>' + t.deaths + '</td></tr>').join('');
+  $('results').classList.remove('hidden'); Sfx.win();
+}
+
+/* ---------- 繪圖 ---------- */
+const cv = $('c'), ctx = cv.getContext('2d'); let view = { s: 1, ox: 0, oy: 0, dpr: 1, w: 0, h: 0 };
+function resize() { const dpr = Math.min(2, window.devicePixelRatio || 1), w = innerWidth, h = innerHeight; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); view = { dpr, w, h, s: Math.min(w / WW, (h - 8) / WH), ox: 0, oy: 0 }; view.ox = (w - WW * view.s) / 2; view.oy = (h - WH * view.s) / 2 + 4; }
+addEventListener('resize', resize); resize();
+function drawFloor() {
+  const M = map(); ctx.fillStyle = M.floor; ctx.fillRect(0, 0, WW, WH);
+  ctx.strokeStyle = 'rgba(255,255,255,.045)'; ctx.lineWidth = 1; ctx.beginPath(); for (let x = 0; x <= WW; x += 50) { ctx.moveTo(x, 0); ctx.lineTo(x, WH); } for (let y = 0; y <= WH; y += 50) { ctx.moveTo(0, y); ctx.lineTo(WW, y); } ctx.stroke();
+  const g = ctx.createRadialGradient(WW / 2, WH / 2, 100, WW / 2, WH / 2, 900); g.addColorStop(0, 'rgba(255,255,255,.05)'); g.addColorStop(1, 'rgba(0,0,0,.35)'); ctx.fillStyle = g; ctx.fillRect(0, 0, WW, WH);
+  for (const b of M.blocks) { ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillRect(b[0] + 6, b[1] + 8, b[2], b[3]); const gg = ctx.createLinearGradient(b[0], b[1], b[0], b[1] + b[3]); gg.addColorStop(0, '#59648f'); gg.addColorStop(1, '#343c5c'); ctx.fillStyle = gg; ctx.fillRect(b[0], b[1], b[2], b[3]); ctx.strokeStyle = '#8c98c8'; ctx.lineWidth = 3; ctx.strokeRect(b[0] + 1.5, b[1] + 1.5, b[2] - 3, b[3] - 3); }
+  ctx.strokeStyle = '#8fa2ff'; ctx.lineWidth = 8; ctx.strokeRect(0, 0, WW, WH);
+}
+function drawTank(t) {
+  if (!t.alive) return;
+  ctx.save(); ctx.translate(t.x, t.y);
+  ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(4, 6, R + 3, R, 0, 0, 6.283); ctx.fill();
+  if (t.inv > 0 && Math.floor(G.t * 14) % 2) ctx.globalAlpha = 0.45;
+  ctx.rotate(t.ang); ctx.scale(1.22, 1.22);
+  ctx.fillStyle = '#1a1f2e'; ctx.fillRect(-17, -17, 34, 8); ctx.fillRect(-17, 9, 34, 8);
+  ctx.fillStyle = t.flash > 0 ? '#fff' : t.color; ctx.beginPath(); ctx.roundRect(-15, -11, 30, 22, 6); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(-15, 2, 30, 9);
+  ctx.fillStyle = '#e8ecff'; ctx.fillRect(2 - t.recoil * 4, -3.5, 25 - t.recoil * 4, 7); ctx.fillStyle = '#10142a'; ctx.fillRect(24 - t.recoil * 4, -4.5, 5, 9);
+  ctx.fillStyle = t.flash > 0 ? '#fff' : t.color; ctx.beginPath(); ctx.arc(0, 0, 9, 0, 6.283); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.restore();
+  if (t.shield) { ctx.strokeStyle = 'rgba(163,230,53,.9)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(t.x, t.y, R + 8, 0, 6.283); ctx.stroke(); }
+  ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(t.x - 20, t.y - 42, 40, 6);
+  for (let i = 0; i < MAXHP; i++) { ctx.fillStyle = i < t.hp ? (t.hp === 1 ? '#ff5a5a' : '#59f08c') : 'rgba(255,255,255,.15)'; ctx.fillRect(t.x - 19 + i * 13, t.y - 41, 11, 4); }
+  ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = t.color; ctx.fillText(t.name, t.x, t.y - 48);
+}
+function render() {
+  ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0); ctx.fillStyle = '#070b18'; ctx.fillRect(0, 0, view.w, view.h);
+  if (G.state === 'menu') return;
+  const sh = G.shake, sx = (Math.random() - 0.5) * sh, sy = (Math.random() - 0.5) * sh;
+  ctx.setTransform(view.dpr * view.s, 0, 0, view.dpr * view.s, (view.ox + sx) * view.dpr, (view.oy + sy) * view.dpr);
+  drawFloor();
+  for (const p of G.picks) { const w = WEAPONS[p.kind], bob = Math.sin(p.t * 5) * 3; ctx.save(); ctx.translate(p.x, p.y + bob); ctx.shadowColor = w.color; ctx.shadowBlur = 18; ctx.fillStyle = '#10142a'; ctx.strokeStyle = w.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 15, 0, 6.283); ctx.fill(); ctx.stroke(); ctx.shadowBlur = 0; ctx.fillStyle = w.color; ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center'; ctx.fillText({ rapid: '連', triple: '三', shield: '盾', heal: '+' }[p.kind], 0, 5); ctx.restore(); }
+  for (const p of G.parts) { const l = clamp(p.life / p.max, 0, 1); ctx.globalAlpha = l; ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (0.4 + l * 0.6), 0, 6.283); ctx.fill(); } ctx.globalAlpha = 1;
+  for (const t of G.tanks) drawTank(t);
+  for (const b of G.bullets) { ctx.save(); ctx.shadowColor = b.color; ctx.shadowBlur = 14; ctx.strokeStyle = b.color; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(b.x - b.vx * 0.022, b.y - b.vy * 0.022); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(b.x, b.y, 3, 0, 6.283); ctx.fill(); ctx.restore(); }
+  // 重生倒數
+  // HUD（螢幕座標）
+  ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+  const n = G.tanks.length, cw = Math.min(210, (view.w - 20) / Math.max(n, 1)), x0 = (view.w - cw * n) / 2;
+  G.tanks.forEach((t, i) => {
+    const x = x0 + i * cw + 4, y = 6, w = cw - 8; ctx.fillStyle = 'rgba(8,12,30,.78)'; ctx.beginPath(); ctx.roundRect(x, y, w, 46, 10); ctx.fill(); ctx.fillStyle = t.color; ctx.fillRect(x, y + 6, 4, 34);
+    ctx.font = 'bold 17px system-ui'; ctx.textAlign = 'left'; ctx.fillText(t.name, x + 12, y + 21); ctx.fillStyle = '#fff'; ctx.font = 'bold 20px system-ui'; ctx.textAlign = 'right'; ctx.fillText(t.kills + ' / ' + settings.goal, x + w - 8, y + 22);
+    for (let k = 0; k < MAXHP; k++) { ctx.fillStyle = !t.alive ? 'rgba(255,255,255,.12)' : k < t.hp ? (t.hp === 1 ? '#ff5a5a' : '#59f08c') : 'rgba(255,255,255,.15)'; ctx.fillRect(x + 12 + k * 16, y + 30, 13, 6); }
+    if (!t.alive) { ctx.fillStyle = '#9fb0d8'; ctx.font = '12px system-ui'; ctx.textAlign = 'left'; ctx.fillText('重生 ' + Math.max(0, t.respawn).toFixed(1), x + 62, y + 37); }
+    else if (t.weapon) { ctx.fillStyle = WEAPONS[t.weapon].color; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'left'; ctx.fillText(WEAPONS[t.weapon].label + ' ' + Math.ceil(t.wt), x + 62, y + 37); }
+    else if (t.shield) { ctx.fillStyle = '#a3e635'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'left'; ctx.fillText('護盾', x + 62, y + 37); }
+  });
+  ctx.textAlign = 'right'; ctx.font = 'bold 15px system-ui'; G.feed.slice(0, 5).forEach((f, i) => { ctx.globalAlpha = clamp(f.life, 0, 1); ctx.fillStyle = f.a ? f.a.color : '#cfd8ff'; const nm = f.a ? f.a.name : '自爆'; const tw = ctx.measureText(' ➜ ' + f.b.name).width; ctx.fillText(nm, view.w - 14 - tw, 74 + i * 22); ctx.fillStyle = '#fff'; ctx.fillText(' ➜ ', view.w - 14 - ctx.measureText(f.b.name).width, 74 + i * 22); ctx.fillStyle = f.b.color; ctx.fillText(f.b.name, view.w - 14, 74 + i * 22); ctx.globalAlpha = 1; });
+  if (G.state === 'countdown') { const c = Math.ceil(G.cd - 0.2); ctx.textAlign = 'center'; ctx.font = 'italic 900 150px system-ui'; ctx.fillStyle = '#fff'; ctx.shadowColor = '#000'; ctx.shadowBlur = 24; ctx.fillText(c > 0 ? String(c) : 'GO!', view.w / 2, view.h / 2 + 50); ctx.shadowBlur = 0; }
+}
+
+/* ---------- 主迴圈 ---------- */
+let last = performance.now(), prevBtn = {};
+function padEdges() {
+  for (const p of getPads()) { const prev = prevBtn[p.index] || [], cur = p.buttons.map(b => b.pressed); if (cur.some((v, i) => v && !prev[i])) Sfx.init(); if (cur[9] && !prev[9]) onStart(); prevBtn[p.index] = cur; }
+}
+function onStart() { if (G.state === 'menu' || G.state === 'results') startMatch(); else if (G.state === 'paused') resume(); else pause(); }
+function frame(now) {
+  requestAnimationFrame(frame);
+  let dt = Math.min(0.1, (now - last) / 1000); last = now; padEdges(); assignPads();
+  if (G.state === 'countdown') { G.cd -= dt; const c = Math.ceil(G.cd - 0.2); if (c !== G.lastBeep) { G.lastBeep = c; if (c > 0) Sfx.beep(false); else Sfx.beep(true); } if (G.cd <= 0) G.state = 'play'; for (const t of G.tanks) { t.inv = Math.max(t.inv, 0.5); } dt = Math.min(dt, 0.02); }
+  if (G.state === 'play' || G.state === 'countdown' || (G.state === 'results')) { let rem = G.state === 'countdown' ? 0 : dt; while (rem > 1e-6) { const h = Math.min(rem, 1 / 120); step(h); rem -= h; } if (G.state === 'countdown') for (const t of G.tanks) { readInput(t); } }
+  render(); if (G.state === 'menu') updateStatus();
+}
+
+/* ---------- 選單 ---------- */
+function buildMenu() {
+  MAPS.forEach((m, i) => {
+    const b = document.createElement('button'); b.className = 'opt'; b.dataset.i = i; const c = document.createElement('canvas'); c.width = 160; c.height = 90; b.appendChild(c); b.appendChild(document.createTextNode(m.name));
+    const g = c.getContext('2d'); g.fillStyle = m.floor; g.fillRect(0, 0, 160, 90); g.fillStyle = '#7c88b8'; m.blocks.forEach(k => g.fillRect(k[0] / 10, k[1] / 10, k[2] / 10, k[3] / 10)); g.strokeStyle = '#8fa2ff'; g.lineWidth = 2; g.strokeRect(1, 1, 158, 88);
+    b.onclick = () => { settings.map = i; save(); syncMenu(); b.blur(); }; $('mapRow').appendChild(b);
+  });
+  [5, 10, 15].forEach(n => { const b = document.createElement('button'); b.className = 'opt'; b.dataset.n = n; b.textContent = n + ' 次'; b.onclick = () => { settings.goal = n; save(); syncMenu(); b.blur(); }; $('killRow').appendChild(b); });
+  SLOTS.forEach((s, i) => {
+    const d = document.createElement('div'); d.className = 'card'; d.id = 'card' + i; d.style.setProperty('--c', COLORS[i]);
+    d.innerHTML = '<h3>' + s.name + '</h3><div class="dev"></div><div class="st" id="st' + i + '"></div><div class="hint"></div><button id="mode' + i + '"></button>'; $('cards').appendChild(d);
+    d.querySelector('button').onclick = e => {
+      if (i === 2 && settings.modes[2] === 'human' && settings.p3 === 'key') settings.p3 = 'pad';
+      else { settings.modes[i] = settings.modes[i] === 'human' ? 'off' : 'human'; if (i === 2) settings.p3 = 'key'; }
+      applyP3(); save(); syncMenu(); e.target.blur();
+    };
+  });
+  $('start').onclick = () => startMatch(); syncMenu();
+}
+function syncMenu() {
+  [...$('mapRow').children].forEach(b => b.classList.toggle('sel', +b.dataset.i === settings.map)); [...$('killRow').children].forEach(b => b.classList.toggle('sel', +b.dataset.n === settings.goal));
+  SLOTS.forEach((s, i) => { const c = $('card' + i); c.classList.toggle('off', settings.modes[i] === 'off'); c.querySelector('.dev').textContent = s.dev; c.querySelector('.hint').innerHTML = s.hint; $('mode' + i).textContent = '狀態：' + (settings.modes[i] === 'off' ? '關閉' : '本機裝置') + '（點擊切換）'; });
+  updateStatus();
+}
+function updateStatus() {
+  SLOTS.forEach((s, i) => { const el = $('st' + i); if (!el) return; if (settings.modes[i] === 'off') { el.className = 'st'; el.textContent = '未參賽'; return; }
+    if (s.kind === 'pad') { const p = padFor(s.pad); if (p) { el.className = 'st ok'; el.textContent = '已連線 ✓'; el.title = p.id; } else { el.className = 'st wait'; el.textContent = '請按手把任意鍵喚醒…'; } } else { el.className = 'st ok'; el.textContent = '鍵盤就緒 ✓'; } });
+}
+addEventListener('gamepadconnected', () => { assignPads(); syncMenu(); });
+addEventListener('gamepaddisconnected', () => { assignPads(); syncMenu(); });
+const GAMEKEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Slash', 'Enter', 'Numpad0', 'Numpad2', 'Numpad4', 'Numpad5', 'Numpad6', 'Numpad7', 'Numpad8', 'Numpad9']);
+addEventListener('keydown', e => {
+  Sfx.init(); if (GAMEKEYS.has(e.code)) e.preventDefault(); keys[e.code] = true; if (e.repeat) return;
+  if (G.state === 'menu') { if (e.code === 'Enter' || e.code === 'NumpadEnter') startMatch(); }
+  else if (G.state === 'results') { if (e.code === 'KeyR' || e.code === 'Enter') startMatch(); else if (e.code === 'Escape') toMenu(); }
+  else if (G.state === 'paused') { if (e.code === 'Escape' || e.code === 'KeyP') resume(); else if (e.code === 'KeyR') startMatch(); else if (e.code === 'KeyQ') toMenu(); }
+  else if (e.code === 'Escape' || e.code === 'KeyP') pause();
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (G.state === 'play') pause(); });
+window.__game = { G, SLOTS, keys, settings, step, startMatch, MAPS, endMatch };
+buildMenu(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
