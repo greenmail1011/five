@@ -47,7 +47,7 @@ tr.w td{color:#ffd23f;font-weight:900}
   <div class="row"><span class="lbl">先擊倒幾次獲勝</span><div class="row" id="killRow"></div></div>
   <div id="cards"></div>
   <button id="start">開始（Enter／手把 Options）</button>
-  <div class="sub">上下左右直接移動（人物會面向移動方向）· 手把左搖桿移動 R1／□ 開火 L1／△ 特殊武器 · 暫停 Esc／P</div>
+  <div class="sub">上下左右直接移動（坦克會面向移動方向）· 手把左搖桿移動 R1／□ 開火 L1／△ 特殊武器 · 暫停 Esc／P</div>
 </div>
 <div id="pause" class="hidden"><p class="big">暫停</p><div class="sub">Esc／P／Options 繼續 · R 重新開始 · Q 回選單</div></div>
 <div id="results" class="hidden"><p class="big" id="resTitle"></p><table id="resTable"></table><div class="sub">R 或 Enter 再來一場 · Esc 回選單</div></div>
@@ -311,16 +311,11 @@ function drawTank(t) {
   ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(4, 6, R + 3, R, 0, 0, 6.283); ctx.fill();
   if (t.inv > 0 && Math.floor(G.t * 14) % 2) ctx.globalAlpha = 0.45;
   ctx.rotate(t.ang); ctx.scale(1.22, 1.22);
-  const body = t.flash > 0 ? '#fff' : t.color, sw = Math.sin(t.walk) * Math.min(1, t.v / 120) * 6, rc = t.recoil * 4;
-  ctx.fillStyle = '#1a1f2e'; ctx.beginPath(); ctx.ellipse(-2 + sw, -7, 7, 4.5, 0, 0, 6.283); ctx.fill(); ctx.beginPath(); ctx.ellipse(-2 - sw, 7, 7, 4.5, 0, 0, 6.283); ctx.fill();
-  ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(0, 0, 11, 15, 0, 0, 6.283); ctx.fill();
-  ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(0, 0, 9, 14, 0, 0, 6.283); ctx.fill();
-  ctx.fillStyle = '#f2c9a0'; ctx.beginPath(); ctx.arc(11 - rc, 8, 4, 0, 6.283); ctx.fill(); ctx.beginPath(); ctx.arc(14 - rc, -4, 4, 0, 6.283); ctx.fill();
-  ctx.fillStyle = '#e8ecff'; ctx.fillRect(8 - rc, -6, 16, 4); ctx.fillStyle = '#10142a'; ctx.fillRect(21 - rc, -6.5, 5, 5);
-  ctx.fillStyle = '#f2c9a0'; ctx.beginPath(); ctx.arc(1, 0, 8, 0, 6.283); ctx.fill();
-  ctx.fillStyle = body; ctx.beginPath(); ctx.arc(0, 0, 8.5, Math.PI * 0.5, Math.PI * 1.5); ctx.fill();
-  ctx.fillStyle = '#10142a'; ctx.beginPath(); ctx.arc(5, -3, 1.4, 0, 6.283); ctx.fill(); ctx.beginPath(); ctx.arc(5, 3, 1.4, 0, 6.283); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(0, 0, 8.5, 0, 6.283); ctx.stroke();
+  ctx.fillStyle = '#1a1f2e'; ctx.fillRect(-17, -17, 34, 8); ctx.fillRect(-17, 9, 34, 8);
+  ctx.fillStyle = t.flash > 0 ? '#fff' : t.color; ctx.beginPath(); ctx.roundRect(-15, -11, 30, 22, 6); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(-15, 2, 30, 9);
+  ctx.fillStyle = '#e8ecff'; ctx.fillRect(2 - t.recoil * 4, -3.5, 25 - t.recoil * 4, 7); ctx.fillStyle = '#10142a'; ctx.fillRect(24 - t.recoil * 4, -4.5, 5, 9);
+  ctx.fillStyle = t.flash > 0 ? '#fff' : t.color; ctx.beginPath(); ctx.arc(0, 0, 9, 0, 6.283); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 2; ctx.stroke();
   ctx.restore();
   if (t.shield) { ctx.strokeStyle = 'rgba(163,230,53,.9)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(t.x, t.y, R + 8, 0, 6.283); ctx.stroke(); }
   ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(t.x - 20, t.y - 42, 40, 6);
