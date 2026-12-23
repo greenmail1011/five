@@ -151,10 +151,10 @@ function toast(msg, ms = 2400) { const t = $('toast'); t.textContent = msg; t.cl
 /* ---------- 遊戲狀態 ---------- */
 const G = { state: 'menu', tanks: [], bullets: [], traps: [], missiles: [], rings: [], parts: [], picks: [], feed: [], t: 0, cd: 0, shake: 0, pickT: 4, winner: -1, endT: 0, flash: [] };
 const WEAPONS = {
-  rapid: { label: '連射', color: '#ffb02e', dur: 9, ch: '連' }, triple: { label: '三連發', color: '#6ee7ff', dur: 9, ch: '三' }, speed: { label: '加速', color: '#ffe14d', dur: 8, ch: '速' },
+  rapid: { label: '連射', color: '#ffb02e', dur: 20, ch: '連' }, triple: { label: '三連發', color: '#6ee7ff', dur: 20, ch: '三' }, speed: { label: '加速', color: '#ffe14d', dur: 8, ch: '速' },
   shield: { label: '護盾', color: '#a3e635', dur: 0, ch: '盾' }, heal: { label: '補血', color: '#ff7a9a', dur: 0, ch: '+' },
   mine: { label: '地雷', color: '#ff6b3d', ammo: 3, ch: '雷' }, bomb: { label: '炸彈', color: '#ff3d71', ammo: 2, ch: '炸' }, rocket: { label: '火箭筒', color: '#ff9f1c', ammo: 3, ch: '箭' }, homing: { label: '追蹤彈', color: '#7c5cff', ammo: 3, ch: '追' },
-  shotgun: { label: '散彈槍', color: '#ff8a5c', dur: 9, ch: '散' }, heavy: { label: '重砲彈', color: '#e05cff', dur: 9, ch: '重' }, freeze: { label: '冰凍彈', color: '#7fe9ff', dur: 9, ch: '冰' },
+  shotgun: { label: '散彈槍', color: '#ff8a5c', dur: 20, ch: '散' }, heavy: { label: '重砲彈', color: '#e05cff', dur: 20, ch: '重' }, freeze: { label: '冰凍彈', color: '#7fe9ff', dur: 20, ch: '冰' },
   star: { label: '無敵星', color: '#fff27a', dur: 5, ch: '★' }, shock: { label: '電擊波', color: '#5cf0ff', ammo: 2, ch: '電' }, tele: { label: '傳送', color: '#c9a7ff', ammo: 2, ch: '傳' }
 };
 const PICK_BAG = ['heal', 'shield', 'speed', 'rapid', 'triple', 'mine', 'bomb', 'rocket', 'homing', 'shotgun', 'heavy', 'freeze', 'star', 'shock', 'tele'];
@@ -283,7 +283,7 @@ function step(dt) {
   for (let k = G.rings.length - 1; k >= 0; k--) { const r = G.rings[k]; r.t -= dt; r.r = 10 + (r.max - 10) * (1 - r.t / r.life); if (r.t <= 0) G.rings.splice(k, 1); }
   if (G.state === 'play' || G.winner >= 0) {
     G.pickT -= dt;
-    if (G.pickT <= 0 && G.picks.length < 5 && G.winner < 0) { G.pickT = 3.5 + Math.random() * 2.5; const p = freeSpot(16); G.picks.push({ x: p[0], y: p[1], kind: PICK_BAG[Math.floor(Math.random() * PICK_BAG.length)], t: 0 }); }
+    if (G.pickT <= 0 && G.picks.length < 7 && G.winner < 0) { G.pickT = 2 + Math.random() * 1.5; const p = freeSpot(16); G.picks.push({ x: p[0], y: p[1], kind: PICK_BAG[Math.floor(Math.random() * PICK_BAG.length)], t: 0 }); }
   }
   for (let k = G.picks.length - 1; k >= 0; k--) {
     const p = G.picks[k]; p.t += dt;
