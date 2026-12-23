@@ -47,7 +47,7 @@ tr.w td{color:#ffd23f;font-weight:900}
   <div class="row"><span class="lbl">先擊倒幾次獲勝</span><div class="row" id="killRow"></div></div>
   <div id="cards"></div>
   <button id="start">開始（Enter／手把 Options）</button>
-  <div class="sub">操作與賽車遊戲相同：轉向＝左右轉、油門＝前進、煞車＝後退、漂移鍵＝開火 · 手把 R2 前進 L2 後退 R1／□ 開火 · 暫停 Esc／P</div>
+  <div class="sub">上下左右直接移動（人物會面向移動方向）· 手把左搖桿移動 R1／□ 開火 L1／△ 特殊武器 · 暫停 Esc／P</div>
 </div>
 <div id="pause" class="hidden"><p class="big">暫停</p><div class="sub">Esc／P／Options 繼續 · R 重新開始 · Q 回選單</div></div>
 <div id="results" class="hidden"><p class="big" id="resTitle"></p><table id="resTable"></table><div class="sub">R 或 Enter 再來一場 · Esc 回選單</div></div>
@@ -63,15 +63,15 @@ const KEYMAPS = {
   arrows: { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], fire: ['Slash', 'Enter'], sp: ['Period', 'ShiftRight'] },
   numpad: { up: ['Numpad8'], down: ['Numpad2', 'Numpad5'], left: ['Numpad4'], right: ['Numpad6'], fire: ['Numpad0', 'Numpad7', 'Numpad9'], sp: ['Numpad1', 'Numpad3', 'NumpadDecimal'] }
 };
-const PADHINT = '左搖桿／十字鍵 轉向<br>R2 前進 · L2 後退<br>R1／□ 開火 · L1／△ 特殊武器';
-const P3_KEY = { kind: 'key', map: 'wasd', dev: '鍵盤 W A S D', hint: '<kbd>W</kbd> 前進 <kbd>S</kbd> 後退<br><kbd>A</kbd> <kbd>D</kbd> 轉向<br><kbd>空白</kbd>／<kbd>E</kbd> 開火 <kbd>Q</kbd>／<kbd>Shift</kbd> 特殊' };
+const PADHINT = '左搖桿／十字鍵 上下左右移動<br>R1／□／R2 開火<br>L1／△／L2 特殊武器';
+const P3_KEY = { kind: 'key', map: 'wasd', dev: '鍵盤 W A S D', hint: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 上左下右<br><kbd>空白</kbd>／<kbd>E</kbd> 開火 <kbd>Q</kbd>／<kbd>Shift</kbd> 特殊' };
 const P3_PAD = { kind: 'pad', pad: 2, dev: 'PS4 手把 3', hint: PADHINT };
 const SLOTS = [
   { name: 'P1', kind: 'pad', pad: 0, dev: 'PS4 手把 1', hint: PADHINT },
   { name: 'P2', kind: 'pad', pad: 1, dev: 'PS4 手把 2', hint: PADHINT },
   Object.assign({ name: 'P3' }, P3_KEY),
-  { name: 'P4', kind: 'key', map: 'arrows', dev: '鍵盤 方向鍵', hint: '<kbd>↑</kbd> 前進 <kbd>↓</kbd> 後退<br><kbd>←</kbd> <kbd>→</kbd> 轉向<br><kbd>/</kbd>／<kbd>Enter</kbd> 開火 <kbd>.</kbd>／右<kbd>Shift</kbd> 特殊' },
-  { name: 'P5', kind: 'key', map: 'numpad', dev: '數字鍵盤 九宮格', hint: '<kbd>8</kbd> 前進 <kbd>2</kbd>/<kbd>5</kbd> 後退<br><kbd>4</kbd> <kbd>6</kbd> 轉向<br><kbd>0</kbd>／<kbd>7</kbd>／<kbd>9</kbd> 開火 <kbd>1</kbd>／<kbd>3</kbd> 特殊' }
+  { name: 'P4', kind: 'key', map: 'arrows', dev: '鍵盤 方向鍵', hint: '<kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> 移動<br><kbd>/</kbd>／<kbd>Enter</kbd> 開火 <kbd>.</kbd>／右<kbd>Shift</kbd> 特殊' },
+  { name: 'P5', kind: 'key', map: 'numpad', dev: '數字鍵盤 九宮格', hint: '<kbd>8</kbd><kbd>4</kbd><kbd>2</kbd>/<kbd>5</kbd><kbd>6</kbd> 上左下右<br><kbd>0</kbd>／<kbd>7</kbd>／<kbd>9</kbd> 開火 <kbd>1</kbd>／<kbd>3</kbd> 特殊' }
 ];
 
 /* ---------- 地圖 ---------- */
@@ -129,13 +129,14 @@ function readInput(t) {
   const s = SLOTS[t.slot], inp = t.in;
   if (s.kind === 'key') {
     const m = KEYMAPS[s.map];
-    inp.turn = (anyKey(m.right) ? 1 : 0) - (anyKey(m.left) ? 1 : 0); inp.fwd = anyKey(m.up) ? 1 : 0; inp.back = anyKey(m.down) ? 1 : 0; inp.fire = anyKey(m.fire); inp.sp = anyKey(m.sp);
+    inp.mx = (anyKey(m.right) ? 1 : 0) - (anyKey(m.left) ? 1 : 0); inp.my = (anyKey(m.down) ? 1 : 0) - (anyKey(m.up) ? 1 : 0); inp.fire = anyKey(m.fire); inp.sp = anyKey(m.sp);
   } else {
-    const p = padFor(s.pad); if (!p) { inp.turn = inp.fwd = inp.back = 0; inp.fire = false; inp.sp = false; return; }
+    const p = padFor(s.pad); if (!p) { inp.mx = inp.my = 0; inp.fire = false; inp.sp = false; return; }
     const b = i => p.buttons[i] ? p.buttons[i] : { pressed: false, value: 0 };
-    let st = dz(p.axes[0] || 0); if (b(14).pressed) st = -1; if (b(15).pressed) st = 1;
-    inp.turn = st; inp.fwd = Math.max(b(7).value, b(0).pressed ? 1 : 0); inp.back = Math.max(b(6).value, b(1).pressed ? 1 : 0);
-    inp.fire = b(5).pressed || b(2).pressed; inp.sp = b(4).pressed || b(3).pressed;
+    let x = dz(p.axes[0] || 0), y = dz(p.axes[1] || 0);
+    if (b(14).pressed) x = -1; if (b(15).pressed) x = 1; if (b(12).pressed) y = -1; if (b(13).pressed) y = 1;
+    inp.mx = x; inp.my = y;
+    inp.fire = b(5).pressed || b(2).pressed || b(7).pressed; inp.sp = b(4).pressed || b(3).pressed || b(6).pressed;
   }
 }
 
@@ -172,7 +173,7 @@ function startMatch() {
   if (list.length < 1) { toast('請至少開啟一位玩家'); return; }
   if (note.length) toast(note.join('；'), 3800);
   const sp = SPAWNS.slice(0, 8).sort(() => Math.random() - 0.5);
-  G.tanks = list.map((slot, k) => ({ slot, name: SLOTS[slot].name, color: COLORS[slot], x: sp[k][0], y: sp[k][1], ang: Math.atan2(WH / 2 - sp[k][1], WW / 2 - sp[k][0]), v: 0, hp: MAXHP, alive: true, respawn: 0, inv: 1.5, cool: 0, weapon: null, wt: 0, shield: false, kills: 0, deaths: 0, flash: 0, recoil: 0, sp: null, spCool: 0, spPrev: false, speedT: 0, in: { turn: 0, fwd: 0, back: 0, fire: false, sp: false } }));
+  G.tanks = list.map((slot, k) => ({ slot, name: SLOTS[slot].name, color: COLORS[slot], x: sp[k][0], y: sp[k][1], ang: Math.atan2(WH / 2 - sp[k][1], WW / 2 - sp[k][0]), v: 0, vx: 0, vy: 0, walk: 0, hp: MAXHP, alive: true, respawn: 0, inv: 1.5, cool: 0, weapon: null, wt: 0, shield: false, kills: 0, deaths: 0, flash: 0, recoil: 0, sp: null, spCool: 0, spPrev: false, speedT: 0, in: {mx:0,my:0, turn: 0, fwd: 0, back: 0, fire: false, sp: false } }));
   G.bullets = []; G.traps = []; G.missiles = []; G.rings = []; G.parts = []; G.picks = []; G.feed = []; G.winner = -1; G.pickT = 3; G.shake = 0; G.t = 0;
   G.state = 'countdown'; G.cd = 3.2; G.lastBeep = 4;
   $('menu').classList.add('hidden'); $('results').classList.add('hidden'); $('pause').classList.add('hidden');
@@ -192,7 +193,7 @@ function damage(t, by, n = 1) {
   if (t.shield) { t.shield = false; burst(t.x, t.y, '#a3e635', 18, 260, 0.5, 4); Sfx.hit(); return; }
   t.hp -= n; t.flash = 0.25; G.shake = Math.max(G.shake, 6); burst(t.x, t.y, t.color, 14, 240, 0.5, 4); Sfx.hit(); rumble(t.slot, 0.8, 0.5, 160);
   if (t.hp <= 0) {
-    t.alive = false; t.respawn = 2.6; t.deaths++; t.weapon = null; t.sp = null; t.speedT = 0; t.v = 0; G.shake = 14; Sfx.boom(); rumble(t.slot, 1, 1, 500);
+    t.alive = false; t.respawn = 2.6; t.deaths++; t.weapon = null; t.sp = null; t.speedT = 0; t.v = t.vx = t.vy = 0; G.shake = 14; Sfx.boom(); rumble(t.slot, 1, 1, 500);
     burst(t.x, t.y, t.color, 40, 420, 0.9, 6); burst(t.x, t.y, '#ffd23f', 24, 320, 0.7, 5); burst(t.x, t.y, '#444', 22, 160, 1.1, 8);
     if (by && by !== t) { by.kills++; G.feed.unshift({ a: by, b: t, life: 4.5 }); rumble(by.slot, 0.3, 0.8, 140); if (by.kills >= settings.goal && G.winner < 0) { G.winner = G.tanks.indexOf(by); G.endT = 2.2; } }
     else G.feed.unshift({ a: null, b: t, life: 4.5 });
@@ -217,15 +218,17 @@ function step(dt) {
   const M = map();
   for (const t of G.tanks) {
     if (t.flash > 0) t.flash -= dt; if (t.recoil > 0) t.recoil -= dt * 6; if (t.inv > 0) t.inv -= dt;
-    if (!t.alive) { t.respawn -= dt; if (t.respawn <= 0 && G.winner < 0) { const sp = pickSpawn(t); t.x = sp[0]; t.y = sp[1]; t.ang = Math.atan2(WH / 2 - sp[1], WW / 2 - sp[0]); t.hp = MAXHP; t.alive = true; t.inv = 2; t.v = 0; burst(t.x, t.y, t.color, 20, 200, 0.5, 4); } continue; }
+    if (!t.alive) { t.respawn -= dt; if (t.respawn <= 0 && G.winner < 0) { const sp = pickSpawn(t); t.x = sp[0]; t.y = sp[1]; t.ang = Math.atan2(WH / 2 - sp[1], WW / 2 - sp[0]); t.hp = MAXHP; t.alive = true; t.inv = 2; t.v = t.vx = t.vy = 0; burst(t.x, t.y, t.color, 20, 200, 0.5, 4); } continue; }
     readInput(t); const i = t.in;
-    t.ang += i.turn * 3.0 * dt * (0.6 + 0.4 * Math.min(1, Math.abs(t.v) / 150 + 0.4));
     if (t.speedT > 0) { t.speedT -= dt; if (Math.random() < dt * 40) G.parts.push({ x: t.x - Math.cos(t.ang) * 16, y: t.y - Math.sin(t.ang) * 16, vx: 0, vy: 0, life: 0.3, max: 0.3, size: 5, color: 'rgba(255,225,77,.7)' }); }
-    const sb = t.speedT > 0, target = i.fwd * (sb ? 360 : 230) - i.back * (sb ? 220 : 140); t.v += (target - t.v) * Math.min(1, dt * (target === 0 ? 7 : (sb ? 8 : 5)));
-    t.x += Math.cos(t.ang) * t.v * dt; t.y += Math.sin(t.ang) * t.v * dt;
+    let mx = i.mx, my = i.my; const ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
+    const sb = t.speedT > 0, top = sb ? 360 : 230, ac = Math.min(1, dt * (ml === 0 ? 10 : 9));
+    t.vx += (mx * top - t.vx) * ac; t.vy += (my * top - t.vy) * ac;
+    if (ml > 0.25) { let da = Math.atan2(my, mx) - t.ang; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI; t.ang += clamp(da, -14 * dt, 14 * dt); }
+    t.x += t.vx * dt; t.y += t.vy * dt; t.v = Math.hypot(t.vx, t.vy); t.walk += t.v * dt * 0.06;
     t.x = clamp(t.x, R, WW - R); t.y = clamp(t.y, R, WH - R);
     for (const b of M.blocks) { const cx = clamp(t.x, b[0], b[0] + b[2]), cy = clamp(t.y, b[1], b[1] + b[3]); let dx = t.x - cx, dy = t.y - cy, d = Math.hypot(dx, dy);
-      if (d < R) { if (d < 0.001) { dx = t.x - (b[0] + b[2] / 2); dy = t.y - (b[1] + b[3] / 2); d = Math.hypot(dx, dy) || 1; } const k = (R - d) / d; t.x += dx * k; t.y += dy * k; t.v *= 0.9; } }
+      if (d < R) { if (d < 0.001) { dx = t.x - (b[0] + b[2] / 2); dy = t.y - (b[1] + b[3] / 2); d = Math.hypot(dx, dy) || 1; } const k = (R - d) / d; t.x += dx * k; t.y += dy * k; t.vx *= 0.9; t.vy *= 0.9; } }
     t.cool -= dt;
     if (t.weapon && (t.wt -= dt) <= 0) t.weapon = null;
     if (i.fire && t.cool <= 0) shoot(t);
@@ -308,11 +311,16 @@ function drawTank(t) {
   ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(4, 6, R + 3, R, 0, 0, 6.283); ctx.fill();
   if (t.inv > 0 && Math.floor(G.t * 14) % 2) ctx.globalAlpha = 0.45;
   ctx.rotate(t.ang); ctx.scale(1.22, 1.22);
-  ctx.fillStyle = '#1a1f2e'; ctx.fillRect(-17, -17, 34, 8); ctx.fillRect(-17, 9, 34, 8);
-  ctx.fillStyle = t.flash > 0 ? '#fff' : t.color; ctx.beginPath(); ctx.roundRect(-15, -11, 30, 22, 6); ctx.fill();
-  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(-15, 2, 30, 9);
-  ctx.fillStyle = '#e8ecff'; ctx.fillRect(2 - t.recoil * 4, -3.5, 25 - t.recoil * 4, 7); ctx.fillStyle = '#10142a'; ctx.fillRect(24 - t.recoil * 4, -4.5, 5, 9);
-  ctx.fillStyle = t.flash > 0 ? '#fff' : t.color; ctx.beginPath(); ctx.arc(0, 0, 9, 0, 6.283); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 2; ctx.stroke();
+  const body = t.flash > 0 ? '#fff' : t.color, sw = Math.sin(t.walk) * Math.min(1, t.v / 120) * 6, rc = t.recoil * 4;
+  ctx.fillStyle = '#1a1f2e'; ctx.beginPath(); ctx.ellipse(-2 + sw, -7, 7, 4.5, 0, 0, 6.283); ctx.fill(); ctx.beginPath(); ctx.ellipse(-2 - sw, 7, 7, 4.5, 0, 0, 6.283); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(0, 0, 11, 15, 0, 0, 6.283); ctx.fill();
+  ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(0, 0, 9, 14, 0, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#f2c9a0'; ctx.beginPath(); ctx.arc(11 - rc, 8, 4, 0, 6.283); ctx.fill(); ctx.beginPath(); ctx.arc(14 - rc, -4, 4, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#e8ecff'; ctx.fillRect(8 - rc, -6, 16, 4); ctx.fillStyle = '#10142a'; ctx.fillRect(21 - rc, -6.5, 5, 5);
+  ctx.fillStyle = '#f2c9a0'; ctx.beginPath(); ctx.arc(1, 0, 8, 0, 6.283); ctx.fill();
+  ctx.fillStyle = body; ctx.beginPath(); ctx.arc(0, 0, 8.5, Math.PI * 0.5, Math.PI * 1.5); ctx.fill();
+  ctx.fillStyle = '#10142a'; ctx.beginPath(); ctx.arc(5, -3, 1.4, 0, 6.283); ctx.fill(); ctx.beginPath(); ctx.arc(5, 3, 1.4, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(0, 0, 8.5, 0, 6.283); ctx.stroke();
   ctx.restore();
   if (t.shield) { ctx.strokeStyle = 'rgba(163,230,53,.9)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(t.x, t.y, R + 8, 0, 6.283); ctx.stroke(); }
   ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(t.x - 20, t.y - 42, 40, 6);
