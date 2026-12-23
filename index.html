@@ -64,13 +64,13 @@ const KEYMAPS = {
   numpad: { up: ['Numpad8'], down: ['Numpad2', 'Numpad5'], left: ['Numpad4'], right: ['Numpad6'], fire: ['Numpad0', 'Numpad7', 'Numpad9'], sp: ['Numpad1', 'Numpad3', 'NumpadDecimal'] }
 };
 const PADHINT = '左搖桿／十字鍵 上下左右移動<br>R1／□／R2 開火<br>L1／△／L2 特殊武器';
-const P3_KEY = { kind: 'key', map: 'wasd', dev: '鍵盤 W A S D', hint: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 上左下右<br><kbd>空白</kbd>／<kbd>E</kbd> 開火 <kbd>Q</kbd>／<kbd>Shift</kbd> 特殊' };
+const P3_KEY = { kind: 'key', map: 'arrows', dev: '鍵盤 方向鍵', hint: '<kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> 移動<br><kbd>/</kbd>／<kbd>Enter</kbd> 開火 <kbd>.</kbd>／右<kbd>Shift</kbd> 特殊' };
 const P3_PAD = { kind: 'pad', pad: 2, dev: 'PS4 手把 3', hint: PADHINT };
 const SLOTS = [
   { name: 'P1', kind: 'pad', pad: 0, dev: 'PS4 手把 1', hint: PADHINT },
   { name: 'P2', kind: 'pad', pad: 1, dev: 'PS4 手把 2', hint: PADHINT },
   Object.assign({ name: 'P3' }, P3_KEY),
-  { name: 'P4', kind: 'key', map: 'arrows', dev: '鍵盤 方向鍵', hint: '<kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> 移動<br><kbd>/</kbd>／<kbd>Enter</kbd> 開火 <kbd>.</kbd>／右<kbd>Shift</kbd> 特殊' },
+  { name: 'P4', kind: 'key', map: 'wasd', dev: '鍵盤 W A S D', hint: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 上左下右<br><kbd>空白</kbd>／<kbd>E</kbd> 開火 <kbd>Q</kbd>／<kbd>Shift</kbd> 特殊' },
   { name: 'P5', kind: 'key', map: 'numpad', dev: '數字鍵盤 九宮格', hint: '<kbd>8</kbd><kbd>4</kbd><kbd>2</kbd>/<kbd>5</kbd><kbd>6</kbd> 上左下右<br><kbd>0</kbd>／<kbd>7</kbd>／<kbd>9</kbd> 開火 <kbd>1</kbd>／<kbd>3</kbd> 特殊' }
 ];
 
