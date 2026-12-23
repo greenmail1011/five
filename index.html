@@ -59,19 +59,19 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const WW = 1600, WH = 900, R = 22, MAXHP = 3;
 const COLORS = ['#ff4d5a', '#3da5ff', '#ffd23f', '#3ddc84', '#c07bff'];
 const KEYMAPS = {
-  wasd:   { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], fire: ['Space', 'KeyE'] },
-  arrows: { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], fire: ['Slash', 'Enter'] },
-  numpad: { up: ['Numpad8'], down: ['Numpad2', 'Numpad5'], left: ['Numpad4'], right: ['Numpad6'], fire: ['Numpad0', 'Numpad7', 'Numpad9'] }
+  wasd:   { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], fire: ['Space', 'KeyE'], sp: ['KeyQ', 'ShiftLeft'] },
+  arrows: { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], fire: ['Slash', 'Enter'], sp: ['Period', 'ShiftRight'] },
+  numpad: { up: ['Numpad8'], down: ['Numpad2', 'Numpad5'], left: ['Numpad4'], right: ['Numpad6'], fire: ['Numpad0', 'Numpad7', 'Numpad9'], sp: ['Numpad1', 'Numpad3', 'NumpadDecimal'] }
 };
-const PADHINT = '左搖桿／十字鍵 轉向<br>R2 前進 · L2 後退<br>R1／□ 開火';
-const P3_KEY = { kind: 'key', map: 'wasd', dev: '鍵盤 W A S D', hint: '<kbd>W</kbd> 前進 <kbd>S</kbd> 後退<br><kbd>A</kbd> <kbd>D</kbd> 轉向<br><kbd>空白鍵</kbd>／<kbd>E</kbd> 開火' };
+const PADHINT = '左搖桿／十字鍵 轉向<br>R2 前進 · L2 後退<br>R1／□ 開火 · L1／△ 特殊武器';
+const P3_KEY = { kind: 'key', map: 'wasd', dev: '鍵盤 W A S D', hint: '<kbd>W</kbd> 前進 <kbd>S</kbd> 後退<br><kbd>A</kbd> <kbd>D</kbd> 轉向<br><kbd>空白</kbd>／<kbd>E</kbd> 開火 <kbd>Q</kbd>／<kbd>Shift</kbd> 特殊' };
 const P3_PAD = { kind: 'pad', pad: 2, dev: 'PS4 手把 3', hint: PADHINT };
 const SLOTS = [
   { name: 'P1', kind: 'pad', pad: 0, dev: 'PS4 手把 1', hint: PADHINT },
   { name: 'P2', kind: 'pad', pad: 1, dev: 'PS4 手把 2', hint: PADHINT },
   Object.assign({ name: 'P3' }, P3_KEY),
-  { name: 'P4', kind: 'key', map: 'arrows', dev: '鍵盤 方向鍵', hint: '<kbd>↑</kbd> 前進 <kbd>↓</kbd> 後退<br><kbd>←</kbd> <kbd>→</kbd> 轉向<br><kbd>/</kbd>／<kbd>Enter</kbd> 開火' },
-  { name: 'P5', kind: 'key', map: 'numpad', dev: '數字鍵盤 九宮格', hint: '<kbd>8</kbd> 前進 <kbd>2</kbd>/<kbd>5</kbd> 後退<br><kbd>4</kbd> <kbd>6</kbd> 轉向<br><kbd>0</kbd>／<kbd>7</kbd>／<kbd>9</kbd> 開火' }
+  { name: 'P4', kind: 'key', map: 'arrows', dev: '鍵盤 方向鍵', hint: '<kbd>↑</kbd> 前進 <kbd>↓</kbd> 後退<br><kbd>←</kbd> <kbd>→</kbd> 轉向<br><kbd>/</kbd>／<kbd>Enter</kbd> 開火 <kbd>.</kbd>／右<kbd>Shift</kbd> 特殊' },
+  { name: 'P5', kind: 'key', map: 'numpad', dev: '數字鍵盤 九宮格', hint: '<kbd>8</kbd> 前進 <kbd>2</kbd>/<kbd>5</kbd> 後退<br><kbd>4</kbd> <kbd>6</kbd> 轉向<br><kbd>0</kbd>／<kbd>7</kbd>／<kbd>9</kbd> 開火 <kbd>1</kbd>／<kbd>3</kbd> 特殊' }
 ];
 
 /* ---------- 地圖 ---------- */
@@ -98,7 +98,15 @@ const Sfx = {
   },
   shoot() { this.tone(520, 0.1, 'square', 0.05, 160); }, hit() { this.tone(200, 0.12, 'sawtooth', 0.08, 90); this.noise(0.1, 0.1, 2000); },
   boom() { this.noise(0.5, 0.3, 500); this.tone(110, 0.4, 'sawtooth', 0.12, 40); }, pick() { this.tone(660, 0.08, 'triangle', 0.1); setTimeout(() => this.tone(990, 0.12, 'triangle', 0.1), 70); },
-  beep(hi) { this.tone(hi ? 880 : 440, hi ? 0.35 : 0.12, 'square', 0.1); }, win() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, 0.25, 'triangle', 0.15), i * 130)); }
+  beep(hi) { this.tone(hi ? 880 : 440, hi ? 0.35 : 0.12, 'square', 0.1); }, win() {
+    const c = this.ctx; if (!c) return; const t0 = c.currentTime + 0.05;
+    const master = c.createGain(); master.gain.value = 0.9; master.connect(c.destination);
+    const dly = c.createDelay(); dly.delayTime.value = 0.2; const fb = c.createGain(), wet = c.createGain(); fb.gain.value = 0.3; wet.gain.value = 0.3;
+    master.connect(dly); dly.connect(fb); fb.connect(dly); dly.connect(wet); wet.connect(c.destination);
+    const note = (f, st, d, v = 0.14) => { for (const [type, det, k] of [['sine', 0, 1], ['triangle', 5, 0.45]]) { const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = f; o.detune.value = det; g.gain.setValueAtTime(0.0001, t0 + st); g.gain.linearRampToValueAtTime(v * k, t0 + st + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t0 + st + d); o.connect(g); g.connect(master); o.start(t0 + st); o.stop(t0 + st + d + 0.05); } };
+    [[392, 0, 0.32], [523, 0.22, 0.32], [659, 0.44, 0.32], [784, 0.66, 0.55], [659, 1.0, 0.3], [784, 1.2, 0.3], [1047, 1.45, 1.7]].forEach(([f, s0, d]) => note(f, s0, d));
+    [262, 330, 392].forEach(f => note(f, 1.45, 1.9, 0.07));
+  }
 };
 
 /* ---------- 輸入（與賽車遊戲相同）---------- */
@@ -121,13 +129,13 @@ function readInput(t) {
   const s = SLOTS[t.slot], inp = t.in;
   if (s.kind === 'key') {
     const m = KEYMAPS[s.map];
-    inp.turn = (anyKey(m.right) ? 1 : 0) - (anyKey(m.left) ? 1 : 0); inp.fwd = anyKey(m.up) ? 1 : 0; inp.back = anyKey(m.down) ? 1 : 0; inp.fire = anyKey(m.fire);
+    inp.turn = (anyKey(m.right) ? 1 : 0) - (anyKey(m.left) ? 1 : 0); inp.fwd = anyKey(m.up) ? 1 : 0; inp.back = anyKey(m.down) ? 1 : 0; inp.fire = anyKey(m.fire); inp.sp = anyKey(m.sp);
   } else {
-    const p = padFor(s.pad); if (!p) { inp.turn = inp.fwd = inp.back = 0; inp.fire = false; return; }
+    const p = padFor(s.pad); if (!p) { inp.turn = inp.fwd = inp.back = 0; inp.fire = false; inp.sp = false; return; }
     const b = i => p.buttons[i] ? p.buttons[i] : { pressed: false, value: 0 };
     let st = dz(p.axes[0] || 0); if (b(14).pressed) st = -1; if (b(15).pressed) st = 1;
     inp.turn = st; inp.fwd = Math.max(b(7).value, b(0).pressed ? 1 : 0); inp.back = Math.max(b(6).value, b(1).pressed ? 1 : 0);
-    inp.fire = b(5).pressed || b(4).pressed || b(2).pressed;
+    inp.fire = b(5).pressed || b(2).pressed; inp.sp = b(4).pressed || b(3).pressed;
   }
 }
 
@@ -140,8 +148,14 @@ const save = () => { try { localStorage.setItem('five.v1', JSON.stringify(settin
 function toast(msg, ms = 2400) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), ms); }
 
 /* ---------- 遊戲狀態 ---------- */
-const G = { state: 'menu', tanks: [], bullets: [], parts: [], picks: [], feed: [], t: 0, cd: 0, shake: 0, pickT: 4, winner: -1, endT: 0, flash: [] };
-const WEAPONS = { rapid: { label: '連射', color: '#ffb02e', dur: 9 }, triple: { label: '三連發', color: '#6ee7ff', dur: 9 }, shield: { label: '護盾', color: '#a3e635', dur: 0 }, heal: { label: '補血', color: '#ff7a9a', dur: 0 } };
+const G = { state: 'menu', tanks: [], bullets: [], traps: [], missiles: [], rings: [], parts: [], picks: [], feed: [], t: 0, cd: 0, shake: 0, pickT: 4, winner: -1, endT: 0, flash: [] };
+const WEAPONS = {
+  rapid: { label: '連射', color: '#ffb02e', dur: 9, ch: '連' }, triple: { label: '三連發', color: '#6ee7ff', dur: 9, ch: '三' }, speed: { label: '加速', color: '#ffe14d', dur: 8, ch: '速' },
+  shield: { label: '護盾', color: '#a3e635', dur: 0, ch: '盾' }, heal: { label: '補血', color: '#ff7a9a', dur: 0, ch: '+' },
+  mine: { label: '地雷', color: '#ff6b3d', ammo: 3, ch: '雷' }, bomb: { label: '炸彈', color: '#ff3d71', ammo: 2, ch: '炸' }, rocket: { label: '火箭筒', color: '#ff9f1c', ammo: 3, ch: '箭' }, homing: { label: '追蹤彈', color: '#7c5cff', ammo: 3, ch: '追' }
+};
+const PICK_BAG = ['heal', 'shield', 'speed', 'rapid', 'triple', 'mine', 'bomb', 'rocket', 'homing'];
+const BLAST = { mine: { r: 95, c: 2, e: 1 }, bomb: { r: 165, c: 3, e: 1 }, rocket: { r: 105, c: 2, e: 1 }, homing: { r: 75, c: 2, e: 1 } };
 const map = () => MAPS[settings.map];
 
 function rectHit(x, y, r, b) { const cx = clamp(x, b[0], b[0] + b[2]), cy = clamp(y, b[1], b[1] + b[3]), dx = x - cx, dy = y - cy; return dx * dx + dy * dy < r * r; }
@@ -158,8 +172,8 @@ function startMatch() {
   if (list.length < 1) { toast('請至少開啟一位玩家'); return; }
   if (note.length) toast(note.join('；'), 3800);
   const sp = SPAWNS.slice(0, 8).sort(() => Math.random() - 0.5);
-  G.tanks = list.map((slot, k) => ({ slot, name: SLOTS[slot].name, color: COLORS[slot], x: sp[k][0], y: sp[k][1], ang: Math.atan2(WH / 2 - sp[k][1], WW / 2 - sp[k][0]), v: 0, hp: MAXHP, alive: true, respawn: 0, inv: 1.5, cool: 0, weapon: null, wt: 0, shield: false, kills: 0, deaths: 0, flash: 0, recoil: 0, in: { turn: 0, fwd: 0, back: 0, fire: false } }));
-  G.bullets = []; G.parts = []; G.picks = []; G.feed = []; G.winner = -1; G.pickT = 3; G.shake = 0; G.t = 0;
+  G.tanks = list.map((slot, k) => ({ slot, name: SLOTS[slot].name, color: COLORS[slot], x: sp[k][0], y: sp[k][1], ang: Math.atan2(WH / 2 - sp[k][1], WW / 2 - sp[k][0]), v: 0, hp: MAXHP, alive: true, respawn: 0, inv: 1.5, cool: 0, weapon: null, wt: 0, shield: false, kills: 0, deaths: 0, flash: 0, recoil: 0, sp: null, spCool: 0, spPrev: false, speedT: 0, in: { turn: 0, fwd: 0, back: 0, fire: false, sp: false } }));
+  G.bullets = []; G.traps = []; G.missiles = []; G.rings = []; G.parts = []; G.picks = []; G.feed = []; G.winner = -1; G.pickT = 3; G.shake = 0; G.t = 0;
   G.state = 'countdown'; G.cd = 3.2; G.lastBeep = 4;
   $('menu').classList.add('hidden'); $('results').classList.add('hidden'); $('pause').classList.add('hidden');
 }
@@ -173,16 +187,30 @@ function shoot(t) {
   for (const a of ang) G.bullets.push({ x: t.x + Math.cos(a) * (R + 8), y: t.y + Math.sin(a) * (R + 8), vx: Math.cos(a) * 640, vy: Math.sin(a) * 640, owner: t, color: t.color, bn: 0, life: 1.7 });
   t.cool = w === 'rapid' ? 0.15 : 0.4; t.recoil = 1; burst(t.x + Math.cos(t.ang) * (R + 10), t.y + Math.sin(t.ang) * (R + 10), '#fff7c2', 4, 160, 0.15, 3); Sfx.shoot(); rumble(t.slot, 0.15, 0.25, 50);
 }
-function damage(t, by) {
+function damage(t, by, n = 1) {
   if (!t.alive || t.inv > 0) return;
   if (t.shield) { t.shield = false; burst(t.x, t.y, '#a3e635', 18, 260, 0.5, 4); Sfx.hit(); return; }
-  t.hp--; t.flash = 0.25; G.shake = Math.max(G.shake, 6); burst(t.x, t.y, t.color, 14, 240, 0.5, 4); Sfx.hit(); rumble(t.slot, 0.8, 0.5, 160);
+  t.hp -= n; t.flash = 0.25; G.shake = Math.max(G.shake, 6); burst(t.x, t.y, t.color, 14, 240, 0.5, 4); Sfx.hit(); rumble(t.slot, 0.8, 0.5, 160);
   if (t.hp <= 0) {
-    t.alive = false; t.respawn = 2.6; t.deaths++; t.weapon = null; t.v = 0; G.shake = 14; Sfx.boom(); rumble(t.slot, 1, 1, 500);
+    t.alive = false; t.respawn = 2.6; t.deaths++; t.weapon = null; t.sp = null; t.speedT = 0; t.v = 0; G.shake = 14; Sfx.boom(); rumble(t.slot, 1, 1, 500);
     burst(t.x, t.y, t.color, 40, 420, 0.9, 6); burst(t.x, t.y, '#ffd23f', 24, 320, 0.7, 5); burst(t.x, t.y, '#444', 22, 160, 1.1, 8);
     if (by && by !== t) { by.kills++; G.feed.unshift({ a: by, b: t, life: 4.5 }); rumble(by.slot, 0.3, 0.8, 140); if (by.kills >= settings.goal && G.winner < 0) { G.winner = G.tanks.indexOf(by); G.endT = 2.2; } }
     else G.feed.unshift({ a: null, b: t, life: 4.5 });
   }
+}
+function explode(x, y, kind, owner) {
+  const B = BLAST[kind], col = WEAPONS[kind].color;
+  G.rings.push({ x, y, r: 10, max: B.r, life: 0.45, t: 0.45, color: col });
+  burst(x, y, '#fff2b0', 18, 380, 0.5, 6); burst(x, y, col, 28, 340, 0.8, 6); burst(x, y, '#555', 18, 140, 1.1, 9);
+  G.shake = Math.max(G.shake, kind === 'bomb' ? 20 : 12); Sfx.boom();
+  for (const t of G.tanks) { if (!t.alive) continue; const d = Math.hypot(t.x - x, t.y - y); if (d < B.r + R * 0.5) damage(t, owner, d < B.r * 0.45 ? B.c : B.e); }
+  for (const tr of G.traps) if (!tr.boom && Math.hypot(tr.x - x, tr.y - y) < B.r) tr.fuse = Math.min(tr.fuse > 0 ? tr.fuse : 0.2, 0.2), tr.chain = true;
+}
+function useSpecial(t) {
+  const k = t.sp.kind, b = Math.cos(t.ang), c = Math.sin(t.ang);
+  if (k === 'mine' || k === 'bomb') { G.traps.push({ kind: k, x: t.x - b * 30, y: t.y - c * 30, owner: t, arm: k === 'mine' ? 0.9 : 0, fuse: k === 'bomb' ? 2.4 : -1, life: 40, t: 0, chain: false }); Sfx.tone(300, 0.1, 'triangle', 0.1, 180); }
+  else { const sp = k === 'rocket' ? 470 : 340; G.missiles.push({ kind: k, x: t.x + b * (R + 12), y: t.y + c * (R + 12), ang: t.ang, sp, owner: t, life: k === 'rocket' ? 2.2 : 4.5, age: 0 }); t.recoil = 1.4; G.shake = Math.max(G.shake, 4); Sfx.noise(0.25, 0.18, 1500); Sfx.tone(180, 0.25, 'sawtooth', 0.07, 420); rumble(t.slot, 0.5, 0.3, 120); }
+  t.spCool = 0.45; if (--t.sp.ammo <= 0) t.sp = null;
 }
 function step(dt) {
   G.t += dt;
@@ -192,7 +220,8 @@ function step(dt) {
     if (!t.alive) { t.respawn -= dt; if (t.respawn <= 0 && G.winner < 0) { const sp = pickSpawn(t); t.x = sp[0]; t.y = sp[1]; t.ang = Math.atan2(WH / 2 - sp[1], WW / 2 - sp[0]); t.hp = MAXHP; t.alive = true; t.inv = 2; t.v = 0; burst(t.x, t.y, t.color, 20, 200, 0.5, 4); } continue; }
     readInput(t); const i = t.in;
     t.ang += i.turn * 3.0 * dt * (0.6 + 0.4 * Math.min(1, Math.abs(t.v) / 150 + 0.4));
-    const target = i.fwd * 230 - i.back * 140; t.v += (target - t.v) * Math.min(1, dt * (target === 0 ? 7 : 5));
+    if (t.speedT > 0) { t.speedT -= dt; if (Math.random() < dt * 40) G.parts.push({ x: t.x - Math.cos(t.ang) * 16, y: t.y - Math.sin(t.ang) * 16, vx: 0, vy: 0, life: 0.3, max: 0.3, size: 5, color: 'rgba(255,225,77,.7)' }); }
+    const sb = t.speedT > 0, target = i.fwd * (sb ? 360 : 230) - i.back * (sb ? 220 : 140); t.v += (target - t.v) * Math.min(1, dt * (target === 0 ? 7 : (sb ? 8 : 5)));
     t.x += Math.cos(t.ang) * t.v * dt; t.y += Math.sin(t.ang) * t.v * dt;
     t.x = clamp(t.x, R, WW - R); t.y = clamp(t.y, R, WH - R);
     for (const b of M.blocks) { const cx = clamp(t.x, b[0], b[0] + b[2]), cy = clamp(t.y, b[1], b[1] + b[3]); let dx = t.x - cx, dy = t.y - cy, d = Math.hypot(dx, dy);
@@ -200,6 +229,7 @@ function step(dt) {
     t.cool -= dt;
     if (t.weapon && (t.wt -= dt) <= 0) t.weapon = null;
     if (i.fire && t.cool <= 0) shoot(t);
+    t.spCool -= dt; if (i.sp && !t.spPrev && t.sp && t.spCool <= 0) useSpecial(t); t.spPrev = i.sp;
     if (t.alive && Math.random() < Math.abs(t.v) / 230 * dt * 12) G.parts.push({ x: t.x - Math.cos(t.ang) * 14, y: t.y - Math.sin(t.ang) * 14, vx: 0, vy: 0, life: 0.35, max: 0.35, size: 4, color: 'rgba(200,200,220,.35)' });
   }
   for (let a = 0; a < G.tanks.length; a++) for (let b = a + 1; b < G.tanks.length; b++) {
@@ -218,14 +248,34 @@ function step(dt) {
     if (!dead) for (const t of G.tanks) if (t.alive && t !== b.owner && Math.hypot(t.x - b.x, t.y - b.y) < R + 4) { damage(t, b.owner); dead = true; break; }
     if (dead) G.bullets.splice(k, 1);
   }
+  for (let k = G.traps.length - 1; k >= 0; k--) {
+    const tr = G.traps[k]; tr.t += dt; tr.life -= dt; let boom = false;
+    if (tr.kind === 'mine') { if (tr.arm > 0) tr.arm -= dt; else if (tr.fuse < 0) for (const t of G.tanks) if (t.alive && Math.hypot(t.x - tr.x, t.y - tr.y) < 30) { boom = true; break; } }
+    if (tr.fuse >= 0 && (tr.fuse -= dt) <= 0) boom = true;
+    if (boom) { G.traps.splice(k, 1); explode(tr.x, tr.y, tr.kind, tr.owner); } else if (tr.life <= 0) G.traps.splice(k, 1);
+  }
+  for (let k = G.missiles.length - 1; k >= 0; k--) {
+    const m = G.missiles[k]; m.age += dt; m.life -= dt; let boom = m.life <= 0;
+    if (m.kind === 'homing') {
+      let tg = null, bd = 800; for (const t of G.tanks) if (t.alive && t !== m.owner) { const d = Math.hypot(t.x - m.x, t.y - m.y); if (d < bd) { bd = d; tg = t; } }
+      if (tg) { let da = Math.atan2(tg.y - m.y, tg.x - m.x) - m.ang; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI; m.ang += clamp(da, -3.4 * dt, 3.4 * dt); }
+    }
+    const sp = m.kind === 'rocket' ? m.sp * Math.min(1, 0.5 + m.age * 2) : m.sp; m.x += Math.cos(m.ang) * sp * dt; m.y += Math.sin(m.ang) * sp * dt;
+    if (m.x < 4 || m.x > WW - 4 || m.y < 4 || m.y > WH - 4) boom = true;
+    if (!boom) for (const bl of M.blocks) if (rectHit(m.x, m.y, 5, bl)) { boom = true; break; }
+    if (!boom) for (const t of G.tanks) if (t.alive && t !== m.owner && Math.hypot(t.x - m.x, t.y - m.y) < R + 6) { boom = true; break; }
+    if (Math.random() < dt * 90) G.parts.push({ x: m.x - Math.cos(m.ang) * 10, y: m.y - Math.sin(m.ang) * 10, vx: 0, vy: 0, life: 0.5, max: 0.5, size: 4, color: m.kind === 'rocket' ? 'rgba(255,170,60,.8)' : 'rgba(150,120,255,.8)' });
+    if (boom) { G.missiles.splice(k, 1); explode(clamp(m.x, 0, WW), clamp(m.y, 0, WH), m.kind, m.owner); }
+  }
+  for (let k = G.rings.length - 1; k >= 0; k--) { const r = G.rings[k]; r.t -= dt; r.r = 10 + (r.max - 10) * (1 - r.t / r.life); if (r.t <= 0) G.rings.splice(k, 1); }
   if (G.state === 'play' || G.winner >= 0) {
     G.pickT -= dt;
-    if (G.pickT <= 0 && G.picks.length < 3 && G.winner < 0) { G.pickT = 6 + Math.random() * 3; const kinds = ['rapid', 'triple', 'shield', 'heal'], p = freeSpot(16); G.picks.push({ x: p[0], y: p[1], kind: kinds[Math.floor(Math.random() * kinds.length)], t: 0 }); }
+    if (G.pickT <= 0 && G.picks.length < 4 && G.winner < 0) { G.pickT = 4.5 + Math.random() * 3; const p = freeSpot(16); G.picks.push({ x: p[0], y: p[1], kind: PICK_BAG[Math.floor(Math.random() * PICK_BAG.length)], t: 0 }); }
   }
   for (let k = G.picks.length - 1; k >= 0; k--) {
     const p = G.picks[k]; p.t += dt;
     for (const t of G.tanks) if (t.alive && Math.hypot(t.x - p.x, t.y - p.y) < R + 14) {
-      if (p.kind === 'heal') { if (t.hp >= MAXHP) continue; t.hp++; } else if (p.kind === 'shield') t.shield = true; else { t.weapon = p.kind; t.wt = WEAPONS[p.kind].dur; }
+      if (p.kind === 'heal') { if (t.hp >= MAXHP) continue; t.hp++; } else if (p.kind === 'shield') t.shield = true; else if (p.kind === 'speed') t.speedT = WEAPONS.speed.dur; else if (WEAPONS[p.kind].ammo) { if (t.sp && t.sp.kind === p.kind) t.sp.ammo += WEAPONS[p.kind].ammo; else t.sp = { kind: p.kind, ammo: WEAPONS[p.kind].ammo }; } else { t.weapon = p.kind; t.wt = WEAPONS[p.kind].dur; }
       Sfx.pick(); burst(p.x, p.y, WEAPONS[p.kind].color, 16, 220, 0.45, 4); G.picks.splice(k, 1); break;
     }
   }
@@ -275,9 +325,17 @@ function render() {
   const sh = G.shake, sx = (Math.random() - 0.5) * sh, sy = (Math.random() - 0.5) * sh;
   ctx.setTransform(view.dpr * view.s, 0, 0, view.dpr * view.s, (view.ox + sx) * view.dpr, (view.oy + sy) * view.dpr);
   drawFloor();
-  for (const p of G.picks) { const w = WEAPONS[p.kind], bob = Math.sin(p.t * 5) * 3; ctx.save(); ctx.translate(p.x, p.y + bob); ctx.shadowColor = w.color; ctx.shadowBlur = 18; ctx.fillStyle = '#10142a'; ctx.strokeStyle = w.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 15, 0, 6.283); ctx.fill(); ctx.stroke(); ctx.shadowBlur = 0; ctx.fillStyle = w.color; ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center'; ctx.fillText({ rapid: '連', triple: '三', shield: '盾', heal: '+' }[p.kind], 0, 5); ctx.restore(); }
+  for (const p of G.picks) { const w = WEAPONS[p.kind], bob = Math.sin(p.t * 5) * 3; ctx.save(); ctx.translate(p.x, p.y + bob); ctx.shadowColor = w.color; ctx.shadowBlur = 18; ctx.fillStyle = '#10142a'; ctx.strokeStyle = w.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 15, 0, 6.283); ctx.fill(); ctx.stroke(); ctx.shadowBlur = 0; ctx.fillStyle = w.color; ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center'; ctx.fillText(WEAPONS[p.kind].ch, 0, 5); ctx.restore(); }
   for (const p of G.parts) { const l = clamp(p.life / p.max, 0, 1); ctx.globalAlpha = l; ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (0.4 + l * 0.6), 0, 6.283); ctx.fill(); } ctx.globalAlpha = 1;
+  for (const tr of G.traps) {
+    ctx.save(); ctx.translate(tr.x, tr.y);
+    if (tr.kind === 'bomb') { const f = tr.fuse, pulse = f < 1 ? (Math.floor(G.t * 10) % 2) : (Math.floor(G.t * 3) % 2); ctx.strokeStyle = 'rgba(255,61,113,' + (0.15 + 0.2 * pulse) + ')'; ctx.lineWidth = 3; ctx.setLineDash([10, 8]); ctx.beginPath(); ctx.arc(0, 0, BLAST.bomb.r, 0, 6.283); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = pulse && f < 1 ? '#7a1020' : '#15171f'; ctx.strokeStyle = tr.owner.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 15, 0, 6.283); ctx.fill(); ctx.stroke(); ctx.strokeStyle = '#d8c28a'; ctx.beginPath(); ctx.moveTo(8, -11); ctx.quadraticCurveTo(14, -20, 20, -16); ctx.stroke(); if (Math.floor(G.t * 20) % 2) { ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(20, -16, 3.5, 0, 6.283); ctx.fill(); } ctx.fillStyle = '#fff'; ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center'; ctx.fillText(Math.ceil(Math.max(0, tr.fuse)), 0, 5); }
+    else { ctx.fillStyle = '#20242f'; ctx.strokeStyle = tr.owner.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 12, 0, 6.283); ctx.fill(); ctx.stroke(); ctx.fillStyle = tr.arm > 0 ? '#777' : (Math.floor(G.t * 4) % 2 ? '#ff3030' : '#601010'); ctx.beginPath(); ctx.arc(0, 0, 4, 0, 6.283); ctx.fill(); }
+    ctx.restore();
+  }
   for (const t of G.tanks) drawTank(t);
+  for (const m of G.missiles) { ctx.save(); ctx.translate(m.x, m.y); ctx.rotate(m.ang); const w = WEAPONS[m.kind]; ctx.shadowColor = w.color; ctx.shadowBlur = 16; ctx.fillStyle = '#e9ecf8'; ctx.fillRect(-9, -3.5, 18, 7); ctx.fillStyle = w.color; ctx.beginPath(); ctx.moveTo(9, -3.5); ctx.lineTo(16, 0); ctx.lineTo(9, 3.5); ctx.fill(); ctx.fillRect(-9, -6, 5, 12); ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.moveTo(-9, -2.5); ctx.lineTo(-9 - 8 - Math.random() * 6, 0); ctx.lineTo(-9, 2.5); ctx.fill(); ctx.restore(); }
+  for (const r of G.rings) { const l = clamp(r.t / r.life, 0, 1); ctx.globalAlpha = l; ctx.strokeStyle = r.color; ctx.lineWidth = 6 * l + 2; ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, 6.283); ctx.stroke(); ctx.fillStyle = r.color; ctx.globalAlpha = l * 0.18; ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1; }
   for (const b of G.bullets) { ctx.save(); ctx.shadowColor = b.color; ctx.shadowBlur = 14; ctx.strokeStyle = b.color; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(b.x - b.vx * 0.022, b.y - b.vy * 0.022); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(b.x, b.y, 3, 0, 6.283); ctx.fill(); ctx.restore(); }
   // 重生倒數
   // HUD（螢幕座標）
@@ -288,6 +346,8 @@ function render() {
     ctx.font = 'bold 17px system-ui'; ctx.textAlign = 'left'; ctx.fillText(t.name, x + 12, y + 21); ctx.fillStyle = '#fff'; ctx.font = 'bold 20px system-ui'; ctx.textAlign = 'right'; ctx.fillText(t.kills + ' / ' + settings.goal, x + w - 8, y + 22);
     for (let k = 0; k < MAXHP; k++) { ctx.fillStyle = !t.alive ? 'rgba(255,255,255,.12)' : k < t.hp ? (t.hp === 1 ? '#ff5a5a' : '#59f08c') : 'rgba(255,255,255,.15)'; ctx.fillRect(x + 12 + k * 16, y + 30, 13, 6); }
     if (!t.alive) { ctx.fillStyle = '#9fb0d8'; ctx.font = '12px system-ui'; ctx.textAlign = 'left'; ctx.fillText('重生 ' + Math.max(0, t.respawn).toFixed(1), x + 62, y + 37); }
+    if (t.alive && t.sp) { ctx.fillStyle = WEAPONS[t.sp.kind].color; ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'right'; ctx.fillText(WEAPONS[t.sp.kind].label + ' ×' + t.sp.ammo, x + w - 8, y + 38); }
+    if (!t.alive) {} else if (t.speedT > 0 && !t.weapon) { ctx.fillStyle = WEAPONS.speed.color; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'left'; ctx.fillText('加速 ' + Math.ceil(t.speedT), x + 62, y + 37); }
     else if (t.weapon) { ctx.fillStyle = WEAPONS[t.weapon].color; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'left'; ctx.fillText(WEAPONS[t.weapon].label + ' ' + Math.ceil(t.wt), x + 62, y + 37); }
     else if (t.shield) { ctx.fillStyle = '#a3e635'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'left'; ctx.fillText('護盾', x + 62, y + 37); }
   });
@@ -339,7 +399,7 @@ function updateStatus() {
 }
 addEventListener('gamepadconnected', () => { assignPads(); syncMenu(); });
 addEventListener('gamepaddisconnected', () => { assignPads(); syncMenu(); });
-const GAMEKEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Slash', 'Enter', 'Numpad0', 'Numpad2', 'Numpad4', 'Numpad5', 'Numpad6', 'Numpad7', 'Numpad8', 'Numpad9']);
+const GAMEKEYS = new Set(['ShiftLeft', 'ShiftRight', 'Period', 'Numpad1', 'Numpad3', 'NumpadDecimal', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Slash', 'Enter', 'Numpad0', 'Numpad2', 'Numpad4', 'Numpad5', 'Numpad6', 'Numpad7', 'Numpad8', 'Numpad9']);
 addEventListener('keydown', e => {
   Sfx.init(); if (GAMEKEYS.has(e.code)) e.preventDefault(); keys[e.code] = true; if (e.repeat) return;
   if (G.state === 'menu') { if (e.code === 'Enter' || e.code === 'NumpadEnter') startMatch(); }
